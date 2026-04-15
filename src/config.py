@@ -18,7 +18,7 @@ RESULTS_DIR.mkdir(exist_ok=True)
 CALA_API_KEY = os.getenv("CALA_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 TEAM_SLUG = os.getenv("TEAM_SLUG", "")
-LEADERBOARD_URL = os.getenv("LEADERBOARD_URL", "https://cala-leaderboard.apps.rebolt.ai")
+LEADERBOARD_URL = os.getenv("LEADERBOARD_URL", "https://different-cormorant-663.convex.site")
 
 # CALA API Configuration
 CALA_BASE_URL = "https://api.cala.ai/v1"
