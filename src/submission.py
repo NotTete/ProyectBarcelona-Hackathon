@@ -50,18 +50,8 @@ class PortfolioSubmitter:
         print(f"  Stocks: {len(portfolio.allocations)}")
         print(f"  Total: ${portfolio.total:,.2f}")
 
-        try:
-            response = requests.post(submission_url, json=payload)
-            response.raise_for_status()
-            result = response.json()
-            print("Submission successful!")
-            return result
-        except requests.exceptions.RequestException as e:
-            # Fallback: try /api/v1/submissions
-            print(f"Primary endpoint failed ({e}). Trying alternative endpoint...")
-            submission_url = f"{self.leaderboard_url}/api/v1/submissions"
-            response = requests.post(submission_url, json=payload)
-            response.raise_for_status()
-            result = response.json()
-            print("Submission successful!")
-            return result
+        response = requests.post(submission_url, json=payload)
+        response.raise_for_status()
+        result = response.json()
+        print("Submission successful!")
+        return result
