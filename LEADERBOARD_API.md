@@ -121,16 +121,36 @@ total_portfolio_value = sum(current_value for all stocks)
 }
 ```
 
-Common errors and fixes:
+### Error Handling in CLI
 
-| HTTP | Error Message | Fix |
-|------|---------------|-----|
-| 400 | Must invest in at least 50 companies. | Add more tickers to reach ≥50 entries. |
-| 400 | Total investment must be exactly $1,000,000. | Adjust amounts to sum exactly to 1,000,000. |
-| 400 | Each company must receive at least $5,000. | Increase any amount below 5,000. |
-| 400 | Duplicate companies found: AAPL. | Remove duplicate entries (check case sensitivity). |
-| 404 | Team 'x' not found. | Verify `TEAM_SLUG` in `.env`. Contact Cala if not registered. |
-| 422 | Price fetch failed: No data found for XYZZ. | Check ticker is a valid NASDAQ symbol traded on April 15, 2025. |
+The Python CLI provides **automatic error diagnosis and remediation**:
+
+1. **Pre-validation** — All constraints checked locally *before* submission
+2. **Detailed explanations** — Error messages explain *why* failure occurred
+3. **Actionable fixes** — Each error includes specific steps to resolve
+4. **Network resilience** — Timeout/connection errors handled gracefully
+
+### Common Errors & Automatic Fixes
+
+| HTTP | Error | Why | What CLI Shows | Fix |
+|------|-------|-----|---|---|
+| 400 | Must invest in at least 50 companies | Portfolio too concentrated | Shows current count, needed additions | Add more stocks at $5k each |
+| 400 | Total investment must be exactly $1M | Rounding/allocation errors | Shows current total, difference (±$X) | Adjust allocations to sum exactly 1M |
+| 400 | Each company ≥$5,000 | Some positions underfunded | Lists tickers below minimum | Increase all positions to ≥$5k |
+| 400 | Duplicate companies found: AAPL | Same ticker appears twice | Shows duplicate tickers | Remove or consolidate duplicates |
+| 404 | Team 'x' not found | `TEAM_SLUG` invalid/unregistered | Shows used team ID, expected source | Verify `.env` TEAM_SLUG, register team if new |
+| 422 | Price fetch failed: No data found for XYZZ | Ticker invalid or delisted (pre-April 15) | Shows problematic ticker | Check NASDAQ site, replace with valid ticker |
+| Timeout | Request timeout | Leaderboard slow/unreachable | Clear message with next steps | Check internet, verify leaderboard URL, retry |
+
+**Example CLI Error Output:**
+
+```
+❌ Must invest in at least 50 companies
+   Current: 45 stocks
+   Need: 5 more stocks
+
+   → Add 5 more stocks at $5,000 each (minimum)
+```
 
 ---
 
@@ -231,6 +251,37 @@ After successful submission:
 | Today | Leaderboard shows live market prices *beyond* April 15, 2026. |
 
 ⚠️ **Important:** Your strategy must use only data available *before* April 15, 2025. No hindsight trading. Use Cala's knowledge APIs to research fundamentals, not market prices post-April 15.
+
+---
+
+## Error Handling Architecture
+
+The CLI implements a **multi-layer error handling strategy**:
+
+### Layer 1: Pre-Submission Validation
+Before hitting the API, `PortfolioSubmitter._pre_validate()` checks:
+- Minimum 50 stocks
+- Exactly $1,000,000 total
+- Each stock ≥ $5,000
+- No duplicate tickers (case-insensitive)
+
+Errors caught here are diagnosed **instantly** without network latency.
+
+### Layer 2: API Response Parsing
+If submission fails, `PortfolioSubmitter._explain_error()` parses:
+- HTTP status code (400, 404, 422)
+- Error message from leaderboard
+- Request context (team ID, endpoint)
+
+Maps each error to **human-friendly explanation + fix**.
+
+### Layer 3: Network Resilience
+Handles gracefully:
+- Timeouts (default 30s)
+- Connection errors
+- Invalid URLs
+
+Each error includes diagnostic info + next steps.
 
 ---
 
