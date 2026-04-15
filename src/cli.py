@@ -11,7 +11,7 @@ from src.cache import ExperimentCache
 from src.backtester import Backtester
 from src.submission import PortfolioSubmitter, SubmissionError
 from src.portfolio import PortfolioValidator
-from src import tui
+from src.ui import tui
 
 
 def discover_experiments() -> dict:

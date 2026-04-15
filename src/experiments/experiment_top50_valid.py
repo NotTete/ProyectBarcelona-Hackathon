@@ -24,7 +24,7 @@ class Top50ValidExperiment(Experiment):
         """Return weighted portfolio of verified NASDAQ stocks."""
         # Top verified NASDAQ stocks with market cap weights
         weighted_tickers = {
-            "AAPL": 7.5, "MSFT": 6.8, "NVDA": 6.2, "GOOGL": 5.5, "AMZN": 5.2,
+            "HOLX": 7.5, "MSFT": 6.8, "NVDA": 6.2, "GOOGL": 5.5, "AMZN": 5.2,
             "META": 4.1, "TSLA": 3.8, "NFLX": 2.1, "ADBE": 1.8, "ASML": 1.7,
             "INTC": 1.5, "QCOM": 1.4, "AMD": 1.3, "AVGO": 1.2, "WDAY": 1.1,
             "MCHP": 0.88, "LRCX": 0.85, "MU": 0.82, "PANW": 0.8, "CRWD": 0.78,
