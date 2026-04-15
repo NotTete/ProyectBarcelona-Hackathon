@@ -1,0 +1,48 @@
+{
+  "experiment": "experiment_demo_simple",
+  "version": "0.1",
+  "num_runs": 2,
+  "aggregates": {
+    "mean_num_stocks": 50,
+    "stdev_num_stocks": 0.0,
+    "mean_total_invested": 1000000.0,
+    "stdev_total_invested": 0.0,
+    "mean_mean_per_stock": 20000.0,
+    "stdev_mean_per_stock": 0.0,
+    "mean_stdev_per_stock": 0.0,
+    "stdev_stdev_per_stock": 0.0,
+    "mean_top_10_concentration_pct": 20.0,
+    "stdev_top_10_concentration_pct": 0.0,
+    "mean_largest_position": 20000.0,
+    "stdev_largest_position": 0.0
+  },
+  "runs": [
+    {
+      "run_index": 0,
+      "cached": false,
+      "metrics": {
+        "num_stocks": 50,
+        "total_invested": 1000000.0,
+        "mean_per_stock": 20000.0,
+        "stdev_per_stock": 0.0,
+        "top_10_concentration_pct": 20.0,
+        "largest_position": 20000.0,
+        "largest_position_ticker": "U"
+      }
+    },
+    {
+      "run_index": 1,
+      "cached": false,
+      "metrics": {
+        "num_stocks": 50,
+        "total_invested": 1000000.0,
+        "mean_per_stock": 20000.0,
+        "stdev_per_stock": 0.0,
+        "top_10_concentration_pct": 20.0,
+        "largest_position": 20000.0,
+        "largest_position_ticker": "MSFT"
+      }
+    }
+  ],
+  "timestamp": "2026-04-15T15:44:49.456629"
+}

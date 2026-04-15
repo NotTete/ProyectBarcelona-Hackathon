@@ -1,5 +1,6 @@
 import click
 import sys
+import difflib
 from pathlib import Path
 from importlib import import_module
 from src.config import PROJECT_ROOT
@@ -7,6 +8,7 @@ from src.cache import ExperimentCache
 from src.backtester import Backtester
 from src.submission import PortfolioSubmitter
 from src.portfolio import PortfolioValidator
+from src import tui
 
 
 def discover_experiments() -> dict:
@@ -14,7 +16,6 @@ def discover_experiments() -> dict:
     experiments_dir = PROJECT_ROOT / "src" / "experiments"
     experiments = {}
 
-    # Scan for all Python files (exclude base.py and __init__.py)
     for exp_file in experiments_dir.glob("*.py"):
         if exp_file.name in ("base.py", "__init__.py"):
             continue
@@ -22,7 +23,6 @@ def discover_experiments() -> dict:
         module_name = exp_file.stem
         try:
             module = import_module(f"src.experiments.{module_name}")
-            # Look for Experiment subclasses in the module
             for attr_name in dir(module):
                 attr = getattr(module, attr_name)
                 if (
@@ -33,28 +33,98 @@ def discover_experiments() -> dict:
                 ):
                     experiments[module_name] = attr
         except ImportError as e:
-            print(f"Warning: Failed to load {module_name}: {e}", file=sys.stderr)
+            tui.console.print(f"[dim]Warning: Failed to load {module_name}: {e}[/]", err=True)
 
     return experiments
 
 
+def _experiment_names() -> list[str]:
+    return sorted(discover_experiments().keys())
+
+
+def _experiment_completer(ctx, param, incomplete):
+    """Click shell completion callback for experiment names."""
+    return [
+        click.shell_completion.CompletionItem(name)
+        for name in _experiment_names()
+        if name.startswith(incomplete)
+    ]
+
+
+def _fuzzy_match(name: str, candidates: list[str]) -> tuple[str | None, list[str]]:
+    """Return (exact_or_unique_match, close_matches)."""
+    substr = [c for c in candidates if name in c]
+    if len(substr) == 1:
+        return substr[0], []
+    if len(substr) > 1:
+        return None, substr
+
+    close = difflib.get_close_matches(name, candidates, n=5, cutoff=0.4)
+    return None, close
+
+
+def _resolve_experiment(name: str | None, experiments: dict, command: str) -> tuple[str, type]:
+    """Resolve experiment name with fuzzy matching + interactive picker."""
+    names = list(experiments.keys())
+
+    if not name:
+        tui.print_experiment_table(experiments, "Select an Experiment")
+        name = click.prompt(
+            "Experiment name",
+            type=click.Choice(sorted(names)),
+            show_choices=False,
+        )
+        return name, experiments[name]
+
+    if name in experiments:
+        return name, experiments[name]
+
+    match, candidates = _fuzzy_match(name, names)
+    if match:
+        tui.print_success(f"Matched [cyan]'{name}'[/] → [bold cyan]{match}[/]")
+        return match, experiments[match]
+
+    if candidates:
+        tui.print_error(f"No exact match for '{name}'.", title="No Match")
+        tui.print_suggestions(candidates)
+        tui.console.print(f"[dim]Run:[/]  uv run python main.py {command} <name>")
+    else:
+        tui.print_error(f"No experiment matching '{name}'.", title="Not Found")
+        tui.print_experiment_table(experiments, "Available Experiments")
+
+    sys.exit(1)
+
+
 @click.group()
 def cli():
-    """CALA Hackathon Portfolio Manager CLI."""
+    """CALA Hackathon Portfolio Manager CLI.
+
+    \b
+    Quick start:
+      list-experiments       Show all experiments + results
+      create <name>          Scaffold new experiment
+      test <name>            Run experiment N times
+      submit <name>          Submit to leaderboard
+      completions            Shell autocompletion setup
+
+    Tip: omit <name> on any command for an interactive picker.
+    """
     pass
 
 
 @cli.command()
-@click.argument("name")
+@click.argument("name", default="", shell_complete=_experiment_completer)
 def create(name):
-    """Create a new experiment scaffold.
+    """Scaffold a new experiment.
 
-    Example: cala create my_strategy
+    Omit NAME for an interactive prompt.
     """
-    # Check if file already exists
+    if not name:
+        name = click.prompt("Experiment name")
+
     exp_file = PROJECT_ROOT / "src" / "experiments" / f"{name}.py"
     if exp_file.exists():
-        click.echo(f"Error: {exp_file} already exists", err=True)
+        tui.print_error(f"{exp_file} already exists")
         sys.exit(1)
 
     class_name = "".join(word.capitalize() for word in name.split("_"))
@@ -83,9 +153,7 @@ class {class_name}(Experiment):
     def run(self) -> Portfolio:
         """Execute the strategy once."""
         # TODO: Implement your portfolio allocation logic
-        # Example: research companies, score them, allocate budget
 
-        # For now, return a dummy portfolio with equal weights
         num_stocks = MIN_STOCKS
         amount_per_stock = TOTAL_BUDGET / num_stocks
 
@@ -94,7 +162,6 @@ class {class_name}(Experiment):
             ticker = f"STOCK{{i:02d}}"  # Placeholder
             allocations[ticker] = amount_per_stock
 
-        # Normalize to exact budget
         allocations = PortfolioValidator.normalize(allocations)
 
         return Portfolio(
@@ -105,74 +172,72 @@ class {class_name}(Experiment):
         )
 '''
 
-    content = template
-
-    exp_file.write_text(content)
-    click.echo(f"Created {exp_file}")
-    click.echo(f"Edit the file to implement your strategy.")
+    exp_file.write_text(template)
+    tui.print_success(f"Created [cyan]{exp_file}[/]")
+    tui.console.print(f"[dim]Next:[/]  edit the file, then run:  uv run python main.py test {name}")
 
 
 @cli.command()
-@click.argument("name")
-@click.option("--runs", default=5, help="Number of test runs (default: 5)")
+@click.argument("name", default="", shell_complete=_experiment_completer)
+@click.option("--runs", default=5, show_default=True, help="Number of test runs")
 @click.option("--force", is_flag=True, help="Force re-run even if cached")
 def test(name, runs, force):
     """Test an experiment by running it N times.
 
-    Example: cala test my_strategy --runs 5
+    Omit NAME for interactive picker with fuzzy search.
+
+    \b
+    Examples:
+      uv run python main.py test
+      uv run python main.py test demo
+      uv run python main.py test experiment_001 --runs 10 --force
     """
     experiments = discover_experiments()
-
-    # Try exact match or wildcard match
-    matching = [k for k in experiments.keys() if name in k]
-    if not matching:
-        click.echo(f"Error: No experiment matching '{name}'", err=True)
-        click.echo(f"Available: {', '.join(experiments.keys())}", err=True)
+    if not experiments:
+        tui.print_warning("No experiments found. Run: uv run python main.py create <name>")
         sys.exit(1)
 
-    if len(matching) > 1:
-        click.echo(f"Error: Multiple experiments match '{name}': {matching}", err=True)
-        sys.exit(1)
-
-    exp_name = matching[0]
-    exp_class = experiments[exp_name]
+    exp_name, exp_class = _resolve_experiment(name or None, experiments, "test")
     exp_instance = exp_class()
 
-    backtester = Backtester(exp_instance, num_runs=runs)
-    results = backtester.run(force_rerun=force)
+    tui.print_header(f"Testing  {exp_name}  ({runs} run(s))")
 
-    click.echo(f"\nResults saved to results/{exp_name}_test_results.json")
+    with tui.run_progress(runs, exp_name) as (progress, task):
+        def on_run_complete(run_idx: int, cached: bool) -> None:
+            progress.advance(task)
+
+        backtester = Backtester(exp_instance, num_runs=runs)
+        results = backtester.run(force_rerun=force, on_run_complete=on_run_complete)
+
+    tui.print_test_results(results)
+    tui.print_success(f"Results saved to [dim]results/{exp_name}_test_results.json[/]")
 
 
 @cli.command()
-@click.argument("name")
-@click.option("--agent", default="AlphaTrader", help="Agent name for submission")
-@click.option("--version", default="1.0", help="Agent version")
-@click.option("--run", default=0, help="Run index to submit (default: 0, the first)")
+@click.argument("name", default="", shell_complete=_experiment_completer)
+@click.option("--agent", default="AlphaTrader", show_default=True, help="Agent name")
+@click.option("--version", default="1.0", show_default=True, help="Agent version")
+@click.option("--run", default=0, show_default=True, help="Run index to submit")
 def submit(name, agent, version, run):
     """Submit an experiment's portfolio to the leaderboard.
 
-    Example: cala submit my_strategy --agent AlphaTrader --run 0
+    Omit NAME for interactive picker.
+
+    \b
+    Examples:
+      uv run python main.py submit
+      uv run python main.py submit experiment_001 --agent MyBot --run 0
     """
     experiments = discover_experiments()
+    exp_name, _ = _resolve_experiment(name or None, experiments, "submit")
 
-    # Try exact match or wildcard match
-    matching = [k for k in experiments.keys() if name in k]
-    if not matching:
-        click.echo(f"Error: No experiment matching '{name}'", err=True)
-        sys.exit(1)
-
-    if len(matching) > 1:
-        click.echo(f"Error: Multiple experiments match '{name}': {matching}", err=True)
-        sys.exit(1)
-
-    exp_name = matching[0]
-
-    # Load cached portfolio from the specified run
     cached = ExperimentCache.get_run(exp_name, run)
     if not cached:
-        click.echo(f"Error: No cached run found for {exp_name} run {run}", err=True)
-        click.echo(f"Run 'cala test {exp_name}' first", err=True)
+        tui.print_error(
+            f"No cached run for [bold]{exp_name}[/] run {run}.\n"
+            f"Run first:  uv run python main.py test {exp_name}",
+            title="Missing Cache",
+        )
         sys.exit(1)
 
     portfolio_data = cached["portfolio"]
@@ -184,46 +249,51 @@ def submit(name, agent, version, run):
         metadata=portfolio_data.get("metadata", {})
     )
 
-    # Validate before submitting
     is_valid, error = PortfolioValidator.validate(portfolio.allocations)
     if not is_valid:
-        click.echo(f"Error: Portfolio is invalid: {error}", err=True)
+        tui.print_error(f"Portfolio invalid: {error}")
         sys.exit(1)
 
-    # Submit
+    tui.print_info(f"Submitting {exp_name} as agent [bold]{agent}[/] v{version}...")
     submitter = PortfolioSubmitter()
     result = submitter.submit(portfolio, agent_name=agent, agent_version=version)
+    tui.print_success("Submitted!")
+    tui.console.print_json(data=result)
 
-    click.echo(f"Submission response: {result}")
+
+@cli.command("list-experiments")
+def list_experiments():
+    """List all available experiments and cached results."""
+    tui.print_header("CALA Portfolio Manager")
+    experiments = discover_experiments()
+    if not experiments:
+        tui.console.print("[dim]No experiments found.[/]")
+        return
+    tui.print_experiment_table(experiments)
 
 
 @cli.command()
-def list_experiments():
-    """List all available experiments and cached results."""
-    experiments = discover_experiments()
+def completions():
+    """Print shell autocompletion setup instructions.
 
-    if not experiments:
-        click.echo("No experiments found.")
-        return
+    \b
+    Supports bash, zsh, and fish.
+    After setup, TAB-complete experiment names in test/submit/create commands.
+    """
+    tui.print_header("Shell Autocompletion Setup")
+    tui.console.print("""
+[bold]Bash[/] [dim](~/.bashrc)[/]:
+  eval "$(_MAIN_COMPLETE=bash_source uv run python main.py)"
 
-    click.echo(f"\nFound {len(experiments)} experiment(s):\n")
+[bold]Zsh[/] [dim](~/.zshrc)[/]:
+  eval "$(_MAIN_COMPLETE=zsh_source uv run python main.py)"
 
-    for exp_name, exp_class in sorted(experiments.items()):
-        exp = exp_class()
-        cached_runs = ExperimentCache.list_runs(exp_name)
-        test_results = ExperimentCache.get_test_results(exp_name)
+[bold]Fish[/] [dim](~/.config/fish/config.fish)[/]:
+  _MAIN_COMPLETE=fish_source uv run python main.py | source
 
-        click.echo(f"  {exp_name}")
-        click.echo(f"    Version: {exp.version}")
-        click.echo(f"    Cached runs: {cached_runs if cached_runs else 'none'}")
-
-        if test_results:
-            agg = test_results.get("aggregates", {})
-            if agg:
-                click.echo(f"    Mean portfolio value: ${agg.get('mean_total_invested', 0):,.2f}")
-                click.echo(f"    Mean top-10 concentration: {agg.get('mean_top_10_concentration_pct', 0):.1f}%")
-
-        click.echo()
+After adding, restart your shell or source the config file.
+Tab-complete experiment names in: [cyan]test[/], [cyan]submit[/], [cyan]create[/]
+""")
 
 
 if __name__ == "__main__":

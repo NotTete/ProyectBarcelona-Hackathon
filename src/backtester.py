@@ -1,5 +1,5 @@
 import statistics
-from typing import Dict, Any, List
+from typing import Any, Callable, Dict, Optional
 from src.experiments.base import Experiment, Portfolio
 from src.cache import ExperimentCache
 from src.portfolio import PortfolioValidator
@@ -36,11 +36,16 @@ class Backtester:
             "largest_position_ticker": sorted_allocs[0][0] if sorted_allocs else None,
         }
 
-    def run(self, force_rerun: bool = False) -> Dict[str, Any]:
+    def run(
+        self,
+        force_rerun: bool = False,
+        on_run_complete: Optional[Callable[[int, bool], None]] = None,
+    ) -> Dict[str, Any]:
         """Run experiment N times and compute aggregate metrics.
 
         Args:
             force_rerun: If True, ignore cache and re-run all experiments
+            on_run_complete: Optional callback(run_idx, cached) called after each run
 
         Returns:
             Dictionary with aggregate results and all run data
@@ -77,6 +82,8 @@ class Backtester:
                         "cached": True,
                         "metrics": metrics
                     })
+                    if on_run_complete:
+                        on_run_complete(run_idx, True)
                     continue
 
             # Execute the experiment
@@ -105,6 +112,8 @@ class Backtester:
                 "cached": False,
                 "metrics": metrics
             })
+            if on_run_complete:
+                on_run_complete(run_idx, False)
 
         # Aggregate results
         if all_metrics:
