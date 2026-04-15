@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Entry point for CALA Hackathon Portfolio Manager."""
 
-from src.cli import cli
+from src.tui import PortfolioApp
 
 if __name__ == "__main__":
-    cli()
+    app = PortfolioApp()
+    app.run()
