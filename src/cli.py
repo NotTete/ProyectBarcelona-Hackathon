@@ -9,7 +9,7 @@ from importlib import import_module
 from src.config import PROJECT_ROOT
 from src.cache import ExperimentCache
 from src.backtester import Backtester
-from src.submission import PortfolioSubmitter
+from src.submission import PortfolioSubmitter, SubmissionError
 from src.portfolio import PortfolioValidator
 from src import tui
 
@@ -300,9 +300,12 @@ def submit(name, agent, version, run):
 
     tui.print_info(f"Submitting {exp_name} (run {run}) as agent [bold]{agent}[/] v{version}...")
     submitter = PortfolioSubmitter()
-    result = submitter.submit(portfolio, agent_name=agent, agent_version=version)
-    tui.print_success("Submitted!")
-    tui.console.print_json(data=result)
+    try:
+        result = submitter.submit(portfolio, agent_name=agent, agent_version=version)
+        tui.console.print_json(data=result)
+    except SubmissionError as e:
+        tui.print_error(str(e), title="Submission Failed")
+        sys.exit(1)
 
 
 @cli.command("list-experiments")
