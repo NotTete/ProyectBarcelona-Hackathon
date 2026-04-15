@@ -272,6 +272,27 @@ def list_experiments():
     tui.print_experiment_table(experiments)
 
 
+@cli.command("fetch-prices")
+@click.option("--limit", default=0, show_default=True, help="Limit to N tickers (0 = all)")
+@click.option("--force", is_flag=True, help="Ignore cache, re-fetch all")
+@click.option("--dry-run", is_flag=True, help="Discover tickers only, don't fetch prices")
+def fetch_prices(limit, force, dry_run):
+    """Fetch NASDAQ prices for Apr 15 2025 and Apr 14 2026.
+
+    Computes return scores (price_2026 / price_2025) with per-ticker caching.
+
+    \b
+    Examples:
+      uv run python main.py fetch-prices
+      uv run python main.py fetch-prices --limit 5
+      uv run python main.py fetch-prices --dry-run
+      uv run python main.py fetch-prices --force
+    """
+    from src.data_sources.nasdaq_prices import NASDAQPriceFetcher
+    fetcher = NASDAQPriceFetcher(limit=limit or None, force=force)
+    fetcher.run(dry_run=dry_run)
+
+
 @cli.command()
 def completions():
     """Print shell autocompletion setup instructions.
