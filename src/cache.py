@@ -116,3 +116,56 @@ class ExperimentCache:
             return None
         with open(results_path) as f:
             return json.load(f)
+
+
+class PriceCache:
+    """Cache for stock prices fetched from CALA API."""
+
+    PRICES_DIR = CACHE_DIR / "prices"
+
+    @classmethod
+    def _path(cls, ticker: str, date: str) -> Path:
+        """Get cache file path for a specific ticker and date."""
+        return cls.PRICES_DIR / f"{ticker}_{date}.json"
+
+    @classmethod
+    def get(cls, ticker: str, date: str) -> Optional[Dict[str, Any]]:
+        """Load a cached price record.
+
+        Args:
+            ticker: Stock ticker symbol
+            date: Date in YYYY-MM-DD format
+
+        Returns:
+            Cached price record or None if not found
+        """
+        p = cls._path(ticker, date)
+        if not p.exists():
+            return None
+        with open(p) as f:
+            return json.load(f)
+
+    @classmethod
+    def save(cls, record: Dict[str, Any]) -> None:
+        """Save a price record to cache.
+
+        Args:
+            record: Price record dict with 'ticker' and 'date' keys
+        """
+        p = cls._path(record["ticker"], record["date"])
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "w") as f:
+            json.dump(record, f, indent=2)
+
+    @classmethod
+    def exists(cls, ticker: str, date: str) -> bool:
+        """Check if a price record is cached.
+
+        Args:
+            ticker: Stock ticker symbol
+            date: Date in YYYY-MM-DD format
+
+        Returns:
+            True if cached, False otherwise
+        """
+        return cls._path(ticker, date).exists()
